@@ -1,0 +1,6 @@
+species,type,survival_rate,notes
+Native - Broadleaf,native,0.70,Typical survival for native species in natural sites
+Non-native - Fastgrow,non-native,0.50,Lower survival but faster early growth
+Urban-tolerant,manmade,0.45,Suitable for plantations and urban settings
+Acacia (example),native,0.68,Dry-tolerant species commonly used in Pakistan
+Eucalyptus (example),non-native,0.48,Often planted but lower long-term survival

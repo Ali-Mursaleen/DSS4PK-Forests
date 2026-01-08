@@ -18,7 +18,8 @@ chmod +x ./scripts/run_app.sh
 
 echo "Starting Streamlit app in background (port 8501)."
 export PYTHONPATH=.
-"$(pwd)/.venv/bin/streamlit" run app.py --server.port 8501 --server.headless true &
+# Run the runner in the venv so it can forward Ctrl-C properly
+"$(pwd)/.venv/bin/python" scripts/run_server.py &
 
 echo "Done. The app should be reachable at http://localhost:8501"
-echo "If you need to stop it, find the streamlit process and kill it (e.g., pkill -f streamlit)."
+echo "To stop it, bring the job to foreground and press Ctrl-C, or kill the process (e.g., pkill -f run_server.py or pkill -f streamlit)."

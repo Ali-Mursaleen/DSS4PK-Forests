@@ -13,93 +13,100 @@ Functions:
 - run_ensemble: run N stochastic runs and return aggregated results
 """
 
-from dataclasses import dataclass
-from typing import Optional, Dict, Any
-import numpy as np
-import pandas as pd
+from dataclasses import dataclass 
+from typing import Optional ,Dict ,Any 
+import numpy as np 
+import pandas as pd 
 
 
-@dataclass
-class SimulationParams:
-    initial_area_ha: float
-    baseline_loss_ha: float  # expected non-fire loss per year (ha)
-    annual_fire_rate: float  # expected number of fires per year (lambda for Poisson)
-    avg_loss_per_fire_ha: float  # expected loss per fire (ha)
-    planting_rate_ha_per_year: float
-    survival_rate: float
-    fire_mgmt_effectiveness: float  # fraction reduction in annual_fire_rate
-    extreme_fire_prob: float = 0.05
-    extreme_fire_multiplier_mu: float = 3.0
-    extreme_fire_multiplier_sigma: float = 1.0
-    emissions_per_ha: Optional[float] = None  # Mg CO2e per ha lost
+@dataclass 
+class SimulationParams :
+    initial_area_ha :float 
+    baseline_loss_ha :float 
+    annual_fire_rate :float 
+    avg_loss_per_fire_ha :float 
+    planting_rate_ha_per_year :float 
+    survival_rate :float 
+    fire_mgmt_effectiveness :float 
+
+    logging_rate_ha_per_year :float =0.0 
+    extreme_fire_prob :float =0.05 
+    extreme_fire_multiplier_mu :float =3.0 
+    extreme_fire_multiplier_sigma :float =1.0 
+    emissions_per_ha :Optional [float ]=None 
 
 
-class ForestSimulator:
-    def __init__(self, params: SimulationParams, random_state: Optional[int] = None):
-        self.params = params
-        self.rng = np.random.default_rng(random_state)
+class ForestSimulator :
+    def __init__ (self ,params :SimulationParams ,random_state :Optional [int ]=None ):
+        self .params =params 
+        self .rng =np .random .default_rng (random_state )
 
-    def run_one(self, years: int):
-        p = self.params
-        area = p.initial_area_ha
-        records = []
-        for yr in range(1, years + 1):
-            # Fires (Poisson)
-            lam = max(0, p.annual_fire_rate * (1 - p.fire_mgmt_effectiveness))
-            n_fires = self.rng.poisson(lam)
+    def run_one (self ,years :int ):
+        p =self .params 
+        area =p .initial_area_ha 
+        records =[]
+        for yr in range (1 ,years +1 ):
 
-            # Fire loss
-            fire_loss = n_fires * p.avg_loss_per_fire_ha
+            lam =max (0 ,p .annual_fire_rate *(1 -p .fire_mgmt_effectiveness ))
+            n_fires =self .rng .poisson (lam )
 
-            # Extreme event
-            if self.rng.random() < p.extreme_fire_prob:
-                mult = self.rng.lognormal(mean=np.log(max(1e-6, p.extreme_fire_multiplier_mu)), sigma=p.extreme_fire_multiplier_sigma)
-                fire_loss *= mult
 
-            # Baseline (non-fire) loss
-            baseline_loss = p.baseline_loss_ha
+            fire_loss =n_fires *p .avg_loss_per_fire_ha 
 
-            # Planting
-            planted_survive = p.planting_rate_ha_per_year * p.survival_rate
 
-            # Update
-            total_loss = baseline_loss + fire_loss
-            area = max(0.0, area - total_loss + planted_survive)
+            if self .rng .random ()<p .extreme_fire_prob :
+                mult =self .rng .lognormal (mean =np .log (max (1e-6 ,p .extreme_fire_multiplier_mu )),sigma =p .extreme_fire_multiplier_sigma )
+                fire_loss *=mult 
 
-            emissions = None
-            if p.emissions_per_ha is not None:
-                emissions = total_loss * p.emissions_per_ha
 
-            records.append({
-                'year': yr,
-                'area_ha': area,
-                'baseline_loss_ha': baseline_loss,
-                'fire_loss_ha': fire_loss,
-                'total_loss_ha': total_loss,
-                'planted_survive_ha': planted_survive,
-                'n_fires': int(n_fires),
-                'emissions_Mg': emissions,
+            baseline_loss =p .baseline_loss_ha 
+
+
+            logging_loss =p .logging_rate_ha_per_year 
+
+
+            planted_survive =p .planting_rate_ha_per_year *p .survival_rate 
+
+
+            total_loss =baseline_loss +fire_loss +logging_loss 
+            area =max (0.0 ,area -total_loss +planted_survive )
+
+            emissions =None 
+            if p .emissions_per_ha is not None :
+                emissions =total_loss *p .emissions_per_ha 
+
+            records .append ({
+            'year':yr ,
+            'area_ha':area ,
+            'baseline_loss_ha':baseline_loss ,
+            'fire_loss_ha':fire_loss ,
+            'logging_loss_ha':logging_loss ,
+            'total_loss_ha':total_loss ,
+            'planted_survive_ha':planted_survive ,
+            'n_fires':int (n_fires ),
+            'emissions_Mg':emissions ,
             })
-        return pd.DataFrame(records)
+        return pd .DataFrame (records )
 
-    def run_ensemble(self, years: int, runs: int):
-        dfs = []
-        for i in range(runs):
-            sim = ForestSimulator(self.params, random_state=self.rng.integers(0, 2 ** 31))
-            df = sim.run_one(years)
-            df['run'] = i
-            dfs.append(df)
-        return pd.concat(dfs, ignore_index=True)
+    def run_ensemble (self ,years :int ,runs :int ):
+        dfs =[]
+        for i in range (runs ):
+            sim =ForestSimulator (self .params ,random_state =self .rng .integers (0 ,2 **31 ))
+            df =sim .run_one (years )
+            df ['run']=i 
+            dfs .append (df )
+        return pd .concat (dfs ,ignore_index =True )
 
 
-def summarize_ensemble(df: pd.DataFrame) -> pd.DataFrame:
-    # df has columns year, area_ha, total_loss_ha, emissions_Mg, run
-    agg = df.groupby('year').agg(
-        area_mean=('area_ha', 'mean'),
-        area_p10=('area_ha', lambda x: np.percentile(x, 10)),
-        area_p90=('area_ha', lambda x: np.percentile(x, 90)),
-        loss_mean=('total_loss_ha', 'mean'),
-        fires_mean=('n_fires', 'mean'),
-        emissions_mean=('emissions_Mg', 'mean')
-    ).reset_index()
-    return agg
+def summarize_ensemble (df :pd .DataFrame )->pd .DataFrame :
+
+    agg =df .groupby ('year').agg (
+    area_mean =('area_ha','mean'),
+    area_p10 =('area_ha',lambda x :np .percentile (x ,10 )),
+    area_p90 =('area_ha',lambda x :np .percentile (x ,90 )),
+    loss_mean =('total_loss_ha','mean'),
+    fires_mean =('n_fires','mean'),
+    logging_mean =('logging_loss_ha','mean'),
+    emissions_mean =('emissions_Mg','mean')
+    ).reset_index ()
+    return agg 
